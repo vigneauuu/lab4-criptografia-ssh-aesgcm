@@ -1,0 +1,23 @@
+Port 22
+ListenAddress 0.0.0.0
+
+# Clave de host del servidor (Ed25519)
+HostKey /etc/ssh/ssh_host_ed25519_key
+
+# Algoritmos criptográficos exigidos en el Laboratorio 4
+KexAlgorithms curve25519-sha256
+Ciphers aes256-ctr
+MACs hmac-sha2-256
+HostKeyAlgorithms ssh-ed25519
+PubkeyAcceptedAlgorithms ssh-ed25519
+
+# Control de acceso y autenticación
+PermitRootLogin no
+PasswordAuthentication yes
+ChallengeResponseAuthentication no
+UsePAM no
+AllowUsers matias
+
+# Registro detallado para verificación
+LogLevel VERBOSE
+Subsystem sftp /usr/lib/openssh/sftp-server
