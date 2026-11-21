@@ -1,6 +1,7 @@
 import sys
 from pathlib import Path
 from scapy.all import rdpcap, Raw
+from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding
 from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
@@ -11,7 +12,7 @@ def buscar_archivo(nombre, arg_idx):
     if len(sys.argv) > arg_idx:
         return Path(sys.argv[arg_idx])
     base = Path(__file__).resolve().parent
-    for ruta in [Path(nombre), base / nombre, base.parent.parent / "datos_drive" / nombre]:
+    for ruta in [Path(nombre), base / nombre, base.parent / nombre]:
         if ruta.exists():
             return ruta
     raise FileNotFoundError(f"No se encontró el archivo: {nombre}")
@@ -68,15 +69,25 @@ def main():
 
     # Descifrar y verificar autenticidad de cada transacción con AES-GCM
     aesgcm = AESGCM(clave_aes)
+    validas = 0
+    invalidas = 0
     print("========== TRANSACCIONES ==========\n")
 
     for num, (pkt_id, datos) in enumerate(transacciones_cifradas, start=1):
         nonce = datos[:12]
         ciphertext = datos[12:]
-        texto_plano = aesgcm.decrypt(nonce, ciphertext, None).decode("utf-8")
-        print(f"[Transacción {num}]")
-        print(texto_plano)
-        print()
+        try:
+            texto_plano = aesgcm.decrypt(nonce, ciphertext, None).decode("utf-8")
+            validas += 1
+            print(f"[Transacción {num}] [OK tag GCM]")
+            print(texto_plano)
+            print()
+        except InvalidTag:
+            invalidas += 1
+            print(f"[!] Paquete #{pkt_id} rechazado: fallo de autenticación AES-GCM (InvalidTag)\n")
+
+    total = len(transacciones_cifradas)
+    print(f"[+] Verificación AES-GCM completada: {validas}/{total} transacciones autenticadas ({invalidas} rechazadas)")
 
 
 if __name__ == "__main__":

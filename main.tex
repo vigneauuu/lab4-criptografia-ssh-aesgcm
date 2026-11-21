@@ -123,9 +123,9 @@ Finalmente, responda la siguiente pregunta, justificando su respuesta: ¿Sería 
 \subsection{Actividad 1}
 
 \subsubsection{Dockerfile}
-Para levantar el servidor SSH en Docker se usó la imagen base \texttt{debian:bookworm-slim}. En el \texttt{Dockerfile} se instala el paquete \texttt{openssh-server}, se crea la carpeta \texttt{/run/sshd} que necesita el servicio para arrancar y se agrega el usuario \texttt{matias} con su contraseña de prueba para poder iniciar sesión desde el equipo local. También se borran las claves de host que genera OpenSSH por defecto (RSA y ECDSA) y se crea únicamente una clave \texttt{ed25519}, se copia el archivo \texttt{sshd\_config} personalizado, se expone el puerto \texttt{22} y se ejecuta \texttt{sshd -D -e} en primer plano.
+Para levantar el servidor SSH en Docker se usó la imagen base \texttt{debian:bookworm-slim}. En el \texttt{Dockerfile} se instala el paquete \texttt{openssh-server}, se crea la carpeta \texttt{/run/sshd} que necesita el servicio para arrancar y se agrega el usuario \texttt{matias} con una contraseña exclusiva de prueba para iniciar sesión desde el equipo local. También se borran las claves de host que genera OpenSSH por defecto (RSA y ECDSA) y se crea únicamente una clave \texttt{ed25519}, se copia el archivo \texttt{sshd\_config} personalizado, se expone el puerto \texttt{22} y se ejecuta \texttt{sshd -D -e} en primer plano.
 
-Luego se construyó la imagen con \texttt{sudo docker build -t ssh-lab4:latest .} y se levantó el contenedor redirigiendo el puerto \texttt{2222} del host al puerto \texttt{22} del contenedor mediante \texttt{sudo docker run -d --name ssh-lab4-srv -p 2222:22 ssh-lab4:latest}. En la Figura~\ref{fig:dockerfile} se muestra el contenido del \texttt{Dockerfile} y en la Figura~\ref{fig:docker_build_ps} se evidencia la construcción de la imagen y el contenedor corriendo en \texttt{docker ps}.
+Luego se construyó la imagen con \texttt{sudo docker build -t ssh-lab4:latest .} y se levantó el contenedor enlazando el puerto \texttt{2222} únicamente a la interfaz loopback (\texttt{127.0.0.1}) mediante \texttt{sudo docker run -d -{}-name ssh-lab4-srv -p} \texttt{127.0.0.1:2222:22} \texttt{ssh-lab4:latest}. Publicarlo solo en \texttt{127.0.0.1} evita exponer el servidor de prueba y su contraseña temporal a otros equipos de la red local. En la Figura~\ref{fig:dockerfile} se muestra el contenido del \texttt{Dockerfile} y en la Figura~\ref{fig:docker_build_ps} se evidencia la construcción de la imagen y el contenedor corriendo en \texttt{docker ps}.
 
 \begin{figure}[H]
     \centering
@@ -137,7 +137,7 @@ Luego se construyó la imagen con \texttt{sudo docker build -t ssh-lab4:latest .
 \begin{figure}[H]
     \centering
     \includegraphics[width=0.98\linewidth]{figuras/fig01b_docker_build_ps.png}
-    \caption{Construcción de la imagen \texttt{ssh-lab4:latest} y verificación del contenedor \texttt{ssh-lab4-srv} activo en el puerto 2222.}
+    \caption{Construcción de la imagen \texttt{ssh-lab4:latest} y verificación del contenedor \texttt{ssh-lab4-srv} activo en \texttt{127.0.0.1:2222}.}
     \label{fig:docker_build_ps}
 \end{figure}
 
@@ -170,13 +170,13 @@ En SSH-2 (RFC~4253), los cuatro algoritmos configurados se reparten las tareas d
 \toprule
 \textbf{Algoritmo} & \textbf{Rol en SSH} & \textbf{Función en la comunicación} \\
 \midrule
-\texttt{curve25519-sha256} & Intercambio de claves (KEX) & Realiza Diffie-Hellman sobre la curva elíptica Curve25519 usando claves efímeras y hash SHA-256 para acordar el secreto compartido y derivar las claves de sesión. Al usar claves temporales, entrega \emph{Perfect Forward Secrecy} (PFS), de modo que el tráfico grabado no puede descifrarse aunque la clave del servidor se filtre más adelante. \\
+\texttt{curve25519-sha256} & Intercambio de claves (KEX) & Realiza Diffie-Hellman sobre la curva elíptica Curve25519 (RFC~8731) usando claves efímeras y hash SHA-256 para acordar el secreto compartido y derivar las claves de sesión. Al usar claves temporales, entrega \emph{Perfect Forward Secrecy} (PFS), impidiendo descifrar tráfico pasado aunque la clave del servidor se filtre después. \\
 \addlinespace
-\texttt{ssh-ed25519} & Clave de host (Host Key) & Es un esquema de firma digital basado en EdDSA sobre Edwards25519. El servidor firma el hash del intercambio inicial con su clave privada de host y el cliente lo comprueba con la clave pública del servidor, permitiendo autenticar al host y prevenir ataques \emph{Man-in-the-Middle} (MitM). \\
+\texttt{ssh-ed25519} & Clave de host (Host Key) & Esquema de firma digital EdDSA sobre Edwards25519 (RFC~8709). El servidor firma el hash del intercambio inicial con su clave privada de host y el cliente lo comprueba con la clave pública del servidor, permitiendo autenticar al host y prevenir ataques \emph{Man-in-the-Middle} (MitM). \\
 \addlinespace
-\texttt{aes256-ctr} & Cifrado simétrico (Cipher) & Cifra en modo contador (CTR) con claves de 256 bits todo lo que se transmite una vez activadas las claves de sesión (credenciales, comandos y salida de la consola), asegurando la confidencialidad del contenido. \\
+\texttt{aes256-ctr} & Cifrado simétrico (Cipher) & Cifra en modo contador (CTR) con claves de 256 bits (RFC~4344) todo lo que se transmite una vez activadas las claves de sesión (credenciales, comandos y salida de la consola), asegurando la confidencialidad del contenido. \\
 \addlinespace
-\texttt{hmac-sha2-256} & Autenticación de mensajes (MAC) & Agrega un código HMAC-SHA-256 a cada paquete cifrado para verificar su integridad y autenticidad. Como \texttt{aes256-ctr} solo cifra y no autentica por sí mismo (no es AEAD), este MAC permite detectar cualquier alteración o inyección de bytes en la red. \\
+\texttt{hmac-sha2-256} & Autenticación de mensajes (MAC) & Calcula un código HMAC-SHA-256 (RFC~6668) en esquema \emph{encrypt-and-MAC} sobre el número de secuencia de 32 bits y el paquete sin cifrar, adjuntándolo al paquete cifrado. Como \texttt{aes256-ctr} solo cifra y no autentica por sí mismo (no es AEAD), este MAC permite detectar cualquier alteración, reordenamiento o inyección en la red. \\
 \bottomrule
 \end{tabularx}
 \caption{Función de cada algoritmo criptográfico configurado en \texttt{sshd\_config}.}
@@ -184,52 +184,93 @@ En SSH-2 (RFC~4253), los cuatro algoritmos configurados se reparten las tareas d
 \end{table}
 
 \subsubsection{Conexión cliente-servidor}
-Desde el equipo anfitrión se probó la conexión hacia el contenedor con \texttt{ssh -v -p 2222 matias@127.0.0.1}. Al usar el modo detallado (\texttt{-v}), el cliente imprime exactamente qué algoritmos se negociaron durante el saludo inicial: \texttt{curve25519-sha256} para el intercambio de claves, \texttt{ssh-ed25519} para la clave de host (huella \path{SHA256:JRzdE3fnBMabQRSA3z1A3yYDt+bcM4vBclzohWf7IMY}) y el par \texttt{aes256-ctr} con \texttt{hmac-sha2-256} en ambos sentidos de la conexión.
+Desde el equipo anfitrión se probó la conexión hacia el contenedor con \texttt{ssh -v -p 2222 matias@127.0.0.1 "whoami; hostname; id; ls -l /etc/ssh/ssh\_host\_*"}. Al usar el modo detallado (\texttt{-v}), el cliente imprime exactamente qué algoritmos se negociaron durante el saludo inicial: \texttt{curve25519-sha256} para el intercambio de claves, \texttt{ssh-ed25519} para la clave de host (huella \path{SHA256:JRzdE3fnBMabQRSA3z1A3yYDt+bcM4vBclzohWf7IMY}) y el par \texttt{aes256-ctr} con \texttt{hmac-sha2-256} en ambos sentidos de la conexión.
 
-Después de intercambiar \texttt{SSH2\_MSG\_NEWKEYS} e ingresar la contraseña del usuario \texttt{matias}, la autenticación resultó exitosa y se ejecutaron comandos dentro del contenedor (\texttt{whoami}, \texttt{hostname}, \texttt{id} y \texttt{ls -l}~\path{/etc/ssh/ssh_host_*}), comprobando tanto la sesión activa en \texttt{9b60f63ef9f7} como la presencia exclusiva de las claves Ed25519. La evidencia completa aparece en la Figura~\ref{fig:conexion_ssh}.
+Después de intercambiar \texttt{SSH2\_MSG\_NEWKEYS} e ingresar la contraseña del usuario \texttt{matias}, la autenticación resultó exitosa y se ejecutaron los comandos dentro del contenedor (\texttt{ff6e8c599a64}), comprobando la identidad del usuario y la presencia exclusiva de las claves Ed25519. La evidencia exacta aparece en la Figura~\ref{fig:conexion_ssh}.
 
 \begin{figure}[H]
     \centering
     \includegraphics[width=0.96\linewidth]{figuras/fig03_conexion_ssh_verbose.png}
-    \caption{Conexión SSH cliente-servidor con \texttt{ssh -v} verificando los algoritmos negociados y la ejecución de comandos dentro del contenedor.}
+    \caption{Conexión SSH cliente-servidor con \texttt{ssh -v} verificando los algoritmos negociados y la ejecución de comandos dentro del contenedor \texttt{ff6e8c599a64}.}
     \label{fig:conexion_ssh}
 \end{figure}
 
 \subsubsection{Análisis de tráfico}
-Antes de ejecutar el comando \texttt{ssh}, se inició una captura de tráfico en la interfaz \texttt{lo} filtrando el puerto TCP \texttt{2222} y luego se abrió el archivo resultante (\path{trafico_ssh.pcap}) en Wireshark aplicando el filtro \texttt{ssh}. En total se capturaron 42 paquetes TCP, de los cuales 26 pertenecen al protocolo SSHv2.
+Antes de ejecutar el comando \texttt{ssh}, se inició una captura de tráfico en la interfaz \texttt{lo} filtrando el puerto TCP \texttt{2222} y luego se abrió el archivo resultante (\path{trafico_ssh.pcap}) en Wireshark aplicando el filtro \texttt{ssh}. En total se capturaron 42 paquetes TCP, de los cuales 25 corresponden a mensajes SSHv2.
 
-La Figura~\ref{fig:ws_ssh_flujo} muestra la secuencia completa del establecimiento de conexión: primero se intercambian las versiones del protocolo en texto claro, después se envían los mensajes \texttt{Key Exchange Init} y el intercambio ECDH, y finalmente, tras \texttt{New Keys}, todos los paquetes siguientes aparecen como \texttt{Encrypted packet}.
+La Figura~\ref{fig:ws_ssh_flujo} muestra la secuencia completa del establecimiento de conexión: primero se intercambian las versiones del protocolo en texto claro (paquetes \#4 y \#6), después se envían los mensajes \texttt{Key Exchange Init} y el intercambio ECDH (paquetes \#8 al \#11), y finalmente, tras \texttt{New Keys} (paquetes \#11 y \#12), todos los paquetes siguientes aparecen como \texttt{Encrypted packet}. En la Figura~\ref{fig:ws_ssh_banner} se observa en detalle el paquete \#4 con el banner del cliente \path{SSH-2.0-OpenSSH_10.6} completamente legible en texto plano.
 
 \begin{figure}[H]
     \centering
     \includegraphics[width=0.98\linewidth]{figuras/fig04_wireshark_ssh_flujo.png}
-    \caption{Flujo de paquetes SSH en Wireshark con banners iniciales, negociación KEX/ECDH y cambio a paquetes cifrados tras \texttt{New Keys}.}
+    \caption{Flujo de paquetes SSH en Wireshark mostrando banners en texto claro, negociación KEX/ECDH y cambio a paquetes cifrados tras \texttt{New Keys}.}
     \label{fig:ws_ssh_flujo}
 \end{figure}
 
-Al expandir el paquete \#9 (\texttt{Server: Key Exchange Init}), se verifica directamente en la captura que el servidor envía en texto plano la lista restringida de algoritmos configurados (\texttt{curve25519-sha256}, \texttt{ssh-ed25519}, \texttt{aes256-ctr} y \texttt{hmac-sha2-256}), tanto en el árbol de disección (Figura~\ref{fig:ws_ssh_kexinit_arbol}) como en la vista hexadecimal y ASCII del paquete (Figura~\ref{fig:ws_ssh_kexinit_bytes}).
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\linewidth]{figuras/fig04b_wireshark_ssh_banner.png}
+    \caption{Detalle del paquete \#4 en Wireshark evidenciando el banner \texttt{SSH-2.0-OpenSSH\_10.6} en el árbol de disección y en ASCII.}
+    \label{fig:ws_ssh_banner}
+\end{figure}
+
+Al expandir el paquete \#9 (\texttt{Server: Key Exchange Init}), se verifica directamente en la captura que el servidor envía en texto plano los algoritmos configurados (\texttt{curve25519-sha256}, \texttt{ssh-ed25519}, \texttt{aes256-ctr} y \texttt{hmac-sha2-256}), tanto en el árbol de disección (Figura~\ref{fig:ws_ssh_kexinit_arbol}) como en los bytes hexadecimales y ASCII (Figura~\ref{fig:ws_ssh_kexinit_bytes}). El token adicional \path{kex-strict-s-v00@openssh.com} que aparece junto a \texttt{curve25519-sha256} no es otro algoritmo de intercambio de claves, sino una extensión de señalización anti-Terrapin (CVE-2023-48795) que OpenSSH añade automáticamente en \texttt{KEXINIT} para endurecer el saludo inicial.
 
 \begin{figure}[H]
     \centering
-    \includegraphics[width=0.92\linewidth]{figuras/fig05a_wireshark_ssh_kexinit_arbol.png}
-    \caption{Acercamiento al árbol de disección del paquete \#9 (\texttt{Server: Key Exchange Init}) en Wireshark confirmando los algoritmos anunciados.}
+    \includegraphics[width=0.88\linewidth]{figuras/fig05a_wireshark_ssh_kexinit_arbol.png}
+    \caption{Acercamiento al árbol de disección del paquete \#9 (\texttt{Server: Key Exchange Init}) confirmando los algoritmos anunciados.}
     \label{fig:ws_ssh_kexinit_arbol}
 \end{figure}
 
 \begin{figure}[H]
     \centering
-    \includegraphics[width=0.92\linewidth]{figuras/fig05b_wireshark_ssh_kexinit_bytes.png}
+    \includegraphics[width=0.88\linewidth]{figuras/fig05b_wireshark_ssh_kexinit_bytes.png}
     \caption{Acercamiento a los bytes hexadecimales y ASCII del paquete \#9 evidenciando los algoritmos en texto claro antes de \texttt{New Keys}.}
     \label{fig:ws_ssh_kexinit_bytes}
 \end{figure}
 
-Respondiendo a la pregunta del enunciado, a partir de los paquetes capturados en Wireshark es posible identificar varios elementos visibles sin necesidad de descifrar la sesión:
+A continuación, en el paquete \#11 (\texttt{Server: Elliptic Curve Diffie-Hellman Key Exchange Reply}, Figura~\ref{fig:ws_ssh_ecdh}) son visibles el tipo de clave de host \texttt{ssh-ed25519}, la clave pública del servidor, la clave pública efímera ECDH y la firma del intercambio. Inmediatamente después de \texttt{New Keys}, al abrir el paquete \#14 (Figura~\ref{fig:ws_ssh_encrypted}), Wireshark ya solo muestra campos cifrados (\texttt{Packet Length (encrypted)}, \texttt{Encrypted Packet} y el código \texttt{MAC}), sin texto plano recuperable.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\linewidth]{figuras/fig05c_wireshark_ssh_ecdh.png}
+    \caption{Detalle del paquete \#11 (\texttt{ECDH Key Exchange Reply}) mostrando el tipo y clave pública de host \texttt{ssh-ed25519} durante el intercambio.}
+    \label{fig:ws_ssh_ecdh}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\linewidth]{figuras/fig05d_wireshark_ssh_encrypted.png}
+    \caption{Detalle del paquete \#14 tras \texttt{New Keys} evidenciando la carga cifrada con \texttt{aes256-ctr} y el valor \texttt{MAC} (\texttt{hmac-sha2-256}).}
+    \label{fig:ws_ssh_encrypted}
+\end{figure}
+
+Respondiendo a la pregunta del enunciado, a partir de los paquetes capturados en Wireshark es posible identificar cuatro elementos visibles en texto claro:
 \begin{enumerate}
-    \item \textbf{Versiones del protocolo y software SSH:} En los paquetes \#4 y \#6 se leen en texto claro los banners \path{SSH-2.0-OpenSSH_10.6} del cliente y \path{SSH-2.0-OpenSSH_9.2p1}~\path{Debian-2+deb12u10} del servidor, lo que deja expuesta la versión de OpenSSH y la distribución Linux que corre en el contenedor.
-    \item \textbf{Algoritmos criptográficos ofrecidos y negociados (\texttt{SSH\_MSG\_KEXINIT}):} En los paquetes \#8 y \#9 viajan sin cifrar la cookie de 16 bytes y las listas de algoritmos de KEX, clave de host, cifrado, MAC y compresión. En el paquete del servidor se ven directamente \texttt{curve25519-sha256}, \texttt{ssh-ed25519}, \texttt{aes256-ctr} y \texttt{hmac-sha2-256}.
-    \item \textbf{Claves públicas del intercambio y señal de cambio de claves:} En los paquetes \#10 y \#11 (\texttt{ECDH Key Exchange Init} y \texttt{Reply}) se observan las claves públicas efímeras de Curve25519, la clave pública de host \texttt{ssh-ed25519} del servidor y la firma del intercambio, seguidos de \texttt{New Keys} (paquetes \#11 y \#12).
-    \item \textbf{Metadatos de red frente al contenido cifrado:} Durante toda la comunicación siguen visibles las IP (\texttt{127.0.0.1}), los puertos TCP (puerto efímero del cliente y \texttt{2222}), los tiempos entre paquetes y sus tamaños. En cambio, desde el paquete \#14 en adelante todo el contenido útil (autenticación, usuario, contraseña, comandos y salida) aparece como \texttt{Encrypted packet} y no puede leerse desde la captura.
+    \item \textbf{Versiones del protocolo y software SSH:} En los paquetes \#4 y \#6 (Figuras~\ref{fig:ws_ssh_flujo} y~\ref{fig:ws_ssh_banner}) se leen directamente los banners \path{SSH-2.0-OpenSSH_10.6} (cliente) y \path{SSH-2.0-OpenSSH_9.2p1}~\path{Debian-2+deb12u10} (servidor), exponiendo la versión de OpenSSH y la distribución base del contenedor.
+    \item \textbf{Algoritmos criptográficos ofrecidos y negociados (\texttt{SSH\_MSG\_KEXINIT}):} En los paquetes \#8 y \#9 (Figuras~\ref{fig:ws_ssh_kexinit_arbol} y~\ref{fig:ws_ssh_kexinit_bytes}) viajan en claro la cookie de 16 bytes y las listas de algoritmos de KEX, clave de host, cifrado, MAC y compresión, confirmando \texttt{curve25519-sha256}, \texttt{ssh-ed25519}, \texttt{aes256-ctr} y \texttt{hmac-sha2-256}.
+    \item \textbf{Claves públicas del intercambio y señal de cambio de claves:} En los paquetes \#10 y \#11 (Figura~\ref{fig:ws_ssh_ecdh}) se observan las claves públicas efímeras de Curve25519, la clave pública de host \texttt{ssh-ed25519} del servidor y la firma del intercambio, seguidos de \texttt{New Keys} (paquetes \#11 y \#12).
+    \item \textbf{Metadatos de red frente al contenido cifrado:} Durante toda la comunicación permanecen visibles las direcciones IP (\texttt{127.0.0.1}), los puertos TCP (puerto efímero del cliente \texttt{43496} y \texttt{2222} del servidor), los tiempos entre paquetes y sus tamaños; en cambio, desde el paquete \#14 (Figura~\ref{fig:ws_ssh_encrypted}) todo el contenido útil viaja cifrado.
 \end{enumerate}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\linewidth}{@{}X X@{}}
+\toprule
+\textbf{Visible para un observador pasivo} & \textbf{Protegido por cifrado y MAC (tras \texttt{New Keys})} \\
+\midrule
+Direcciones IP, puertos TCP, marcas de tiempo y largos de paquete. & Nombre de usuario, método de autenticación y contraseña enviada. \\
+Banners de versión (\texttt{OpenSSH\_10.6} y \texttt{OpenSSH\_9.2p1 Debian}). & Comandos ejecutados en la sesión (\texttt{whoami}, \texttt{hostname}, \texttt{id}, \texttt{ls}). \\
+Listas de algoritmos en \texttt{KEXINIT}, claves públicas efímeras y clave pública \texttt{ssh-ed25519}. & Salida de la terminal, datos de aplicación y secreto compartido de sesión. \\
+\bottomrule
+\end{tabularx}
+\caption{Resumen de elementos visibles frente a elementos protegidos en la conexión SSH analizada.}
+\label{tab:visible_vs_cifrado}
+\end{table}
+
+\textbf{Evaluación de seguridad:} Con esta configuración, SSH-2 ofrece un nivel alto de confidencialidad, integridad y autenticación de servidor frente a un observador en red, ya que las credenciales y toda la sesión quedan protegidas por \texttt{aes256-ctr} y \texttt{hmac-sha2-256} con claves efímeras derivadas mediante \texttt{curve25519-sha256}. Lo único expuesto al tráfico pasivo son los metadatos de red y el saludo inicial necesario para negociar la sesión.
 
 \clearpage
 \subsection{Actividad 2}
@@ -254,7 +295,7 @@ Al acercar la vista hexadecimal y ASCII del campo \texttt{Data (280 bytes)} (Fig
 \end{figure}
 
 \subsubsection{Identificación de los paquetes AESGCM}
-Los 40 paquetes restantes (del \#2 al \#41) contienen las transacciones cifradas mediante AES-GCM, con cargas útiles entre \texttt{116} y \texttt{121 bytes} (Figura~\ref{fig:ws_aesgcm_lista}). Al inspeccionar de cerca los bytes del paquete \#2 (\texttt{Data (119 bytes)}, Figura~\ref{fig:ws_aesgcm_bytes}) se observa el formato repetido en las 40 tramas: comienza con la etiqueta ASCII \texttt{AESGCM|} de 7 bytes (\texttt{41 45 53 47 43 4d 7c}), seguida de un \texttt{nonce} de 12 bytes (en este paquete, \path{2f0f7c0cec6fc6216066c11e}) y finalmente el texto cifrado concatenado con el \emph{tag} de autenticación GCM de 16 bytes (100 bytes en total para este paquete).
+Los 40 paquetes restantes (del \#2 al \#41) contienen las transacciones cifradas mediante AES-GCM, con cargas útiles entre \texttt{116} y \texttt{121 bytes} (Figura~\ref{fig:ws_aesgcm_lista}). Al inspeccionar de cerca los bytes del paquete \#2 (\texttt{Data (119 bytes)}, Figura~\ref{fig:ws_aesgcm_bytes}) se observa el formato repetido en las 40 tramas: comienza con la etiqueta ASCII \texttt{AESGCM|} de 7 bytes (\texttt{41 45 53 47 43 4d 7c}), seguida de un \texttt{nonce} de 12 bytes (en este paquete, \path{2f0f7c0cec6fc6216066c11e}) y finalmente el texto cifrado concatenado con el \emph{tag} de autenticación GCM de 16 bytes (100 bytes en total para este paquete: 84 bytes de mensaje cifrado y 16 bytes de tag).
 
 \begin{figure}[H]
     \centering
@@ -271,9 +312,15 @@ Los 40 paquetes restantes (del \#2 al \#41) contienen las transacciones cifradas
 \end{figure}
 
 \subsubsection{Recuperación del PIN y derivación de la clave AES}
-A partir del paquete \#1 se extrajeron los 16 bytes de la \texttt{salt} y los 256 bytes del PIN cifrado. Utilizando \path{clave_privada.pem} con RSA-OAEP y SHA-256 (tanto para el hash principal como para \texttt{MGF1}), se descifró el bloque obteniendo el PIN de cuatro dígitos \texttt{4827}.
+A partir del paquete \#1 se extrajeron los 16 bytes de la \texttt{salt} y los 256 bytes del PIN cifrado. Utilizando \path{clave_privada.pem} con RSA-OAEP (RFC~8017) y SHA-256 (tanto para el hash principal como para \texttt{MGF1}), se descifró el bloque obteniendo el PIN de cuatro dígitos \texttt{4827}.
 
-Luego se derivó la clave simétrica de 256 bits (32 bytes) pasando el PIN y la salt extraída a \texttt{Scrypt} con los parámetros pedidos ($n = 2^{14} = 16384$, $r = 8$ y $p = 1$). El resultado obtenido fue la clave:
+Luego se derivó la clave simétrica de 256 bits (32 bytes) pasando el PIN y la salt extraída a \texttt{Scrypt} (RFC~7914) con los parámetros solicitados:
+\begin{itemize}
+    \item $n = 2^{14} = 16384$: factor de costo de CPU y memoria.
+    \item $r = 8$: tamaño de bloque interno.
+    \item $p = 1$: factor de paralelismo.
+\end{itemize}
+El resultado obtenido fue la clave AES-256:
 \begin{center}
 \path{f64d739ad8bd559fcd4bde7b9aecb83ff28d200331da635d7409b7133b16eab7}
 \end{center}
@@ -287,28 +334,28 @@ En la Figura~\ref{fig:pin_scrypt} se muestra la salida del script verificando la
     \label{fig:pin_scrypt}
 \end{figure}
 
-Respecto a la función de la \texttt{salt}, este valor aleatorio de 16 bytes se mezcla con el PIN antes de derivar la clave para evitar el uso de tablas precalculadas (\emph{rainbow tables}) y asegurar que un mismo PIN de cuatro dígitos (que por sí solo tiene muy poca entropía, apenas 10.000 combinaciones) produzca claves AES distintas si se reutiliza en otra sesión.
+Respecto a la función de la \texttt{salt}, se trata de un valor aleatorio que \textbf{no es secreto} (de hecho, viaja en texto claro en el paquete \#1) y que se combina con el PIN antes de derivar la clave. Su propósito es impedir ataques con tablas precalculadas (\emph{rainbow tables}) y garantizar que un mismo PIN derive claves AES distintas en sesiones diferentes. Cabe precisar que la salt por sí sola no impide un ataque de fuerza bruta sobre un espacio tan pequeño como 10.000 PIN de cuatro dígitos; lo que encarece cada intento de prueba es el costo en memoria y cómputo de Scrypt, mientras que en este protocolo el PIN además viaja cifrado con RSA-2048.
 
-Por otro lado, es obligatorio emplear exactamente los mismos parámetros en Scrypt ($n = 2^{14}$, $r = 8$, $p = 1$, longitud de 32 bytes y la misma \texttt{salt}) porque la derivación es determinista y esos parámetros definen el costo de memoria, el tamaño de bloque y la secuencia interna de mezcla. Si cualquiera de ellos cambia, Scrypt genera una clave completamente distinta y, al intentar descifrar los paquetes con AES-GCM, falla la verificación de autenticidad (\texttt{InvalidTag}).
+Por otro lado, es obligatorio emplear exactamente los mismos parámetros en Scrypt ($n = 2^{14}$, $r = 8$, $p = 1$, longitud de 32 bytes y la misma \texttt{salt}) porque la derivación es determinista y dichos parámetros definen directamente la transformación interna. Si cualquiera de ellos cambia, Scrypt genera una clave completamente distinta y, al intentar descifrar los paquetes con AES-GCM, falla la verificación de autenticidad lanzando \texttt{InvalidTag}.
 
 \subsubsection{Descifrar los mensajes}
-Con la clave AES-256 derivada, el programa recorre los 40 paquetes etiquetados con \texttt{AESGCM|}, separa el \texttt{nonce} de 12 bytes y entrega el texto cifrado junto al \emph{tag} GCM de 16 bytes a \texttt{AESGCM(clave\_aes).decrypt(nonce, ciphertext, None)}. Si el \emph{tag} no coincidiera, la librería lanzaría una excepción y rechazaría el paquete; en esta captura las 40 transacciones se descifraron y validaron correctamente.
+Con la clave AES-256 derivada, el programa recorre los 40 paquetes etiquetados con \texttt{AESGCM|}, separa el \texttt{nonce} de 12 bytes y entrega el texto cifrado junto al \emph{tag} GCM de 16 bytes a \texttt{AESGCM(clave\_aes).decrypt(nonce, ciphertext, None)} dentro de un bloque \texttt{try/except InvalidTag}. Si el \emph{tag} de algún paquete estuviera alterado o la clave no coincidiera, la excepción \texttt{InvalidTag} permite rechazar únicamente esa trama e informar el fallo; en esta captura se verificaron y autenticaron las 40 de 40 transacciones sin rechazos.
 
-El script completo implementado (\path{scripts/descifrar_transacciones.py}) utiliza \texttt{scapy} para leer el \texttt{.pcap} y \texttt{cryptography} para las operaciones RSA-OAEP, Scrypt y AES-GCM:
+El script completo implementado (\path{scripts/descifrar_transacciones.py}) utiliza \texttt{scapy} para leer el \texttt{.pcap} y \texttt{cryptography} para RSA-OAEP, Scrypt y AES-GCM:
 
-\lstinputlisting[language=Python, caption={Script completo en Python para recuperar el PIN, derivar la clave AES-256 y descifrar las 40 transacciones.}]{scripts/descifrar_transacciones.py}
+\lstinputlisting[language=Python, caption={Script completo en Python para recuperar el PIN, derivar la clave AES-256 y descifrar autenticando las 40 transacciones.}]{scripts/descifrar_transacciones.py}
 
-En la Figura~\ref{fig:descifrado_tx} se observa la ejecución real del script mostrando tanto el inicio como el cierre del listado de las 40 transacciones en su formato original, y en la Tabla~\ref{tab:transacciones} se resumen todas las transacciones recuperadas con su identificador, remitente, destinatario y monto.
+En la Figura~\ref{fig:descifrado_tx} se observa la ejecución real del script mostrando el inicio, el cierre y el resumen final de verificación de autenticidad (\texttt{40/40 transacciones autenticadas (0 rechazadas)}). En la Tabla~\ref{tab:transacciones} se presenta el resumen ordenado de las 40 transacciones y en el Anexo~B se incluye la salida completa de las 40 transacciones en su formato original sin reformatear.
 
 \begin{figure}[H]
     \centering
     \includegraphics[width=0.96\linewidth]{figuras/fig09_descifrado_transacciones.png}
-    \caption{Salida real de \texttt{scripts/descifrar\_transacciones.py} mostrando las primeras y últimas transacciones recuperadas en su formato original.}
+    \caption{Salida real de \texttt{scripts/descifrar\_transacciones.py} mostrando transacciones recuperadas en formato original y el resumen de verificación AES-GCM (40/40 válidas).}
     \label{fig:descifrado_tx}
 \end{figure}
 
 \begin{longtable}{@{}r l l l r@{}}
-\caption{Registro completo de las 40 transacciones financieras recuperadas y autenticadas mediante AES-256-GCM.}
+\caption{Resumen de las 40 transacciones financieras recuperadas y autenticadas mediante AES-256-GCM.}
 \label{tab:transacciones} \\
 \toprule
 \textbf{N\textsuperscript{o}} & \textbf{ID} & \textbf{Remitente (DE)} & \textbf{Destinatario (A)} & \textbf{Monto} \\
@@ -365,32 +412,46 @@ En la Figura~\ref{fig:descifrado_tx} se observa la ejecución real del script mo
 40 & \texttt{TRX-367112} & Matias Gonzalez & Isidora Silva & \$91.711 \\
 \end{longtable}
 
-\paragraph{Análisis de criptografía postcuántica (PQC):}
+\subsubsection{Análisis de criptografía postcuántica (PQC)}
 Frente a la pregunta de si sería posible descifrar los mensajes capturados utilizando las claves pública y privada RSA en cifrados PQC (criptografía post-cuántica), la respuesta es \textbf{no}.
 
-En primer lugar, los algoritmos PQC y RSA son matemática y estructuralmente incompatibles. RSA depende de la dificultad de factorizar enteros grandes ($N = p \cdot q$) y trabaja con exponenciación modular sobre $\mathbb{Z}_N^*$. En cambio, los estándares PQC definidos por el NIST, como \texttt{ML-KEM} (FIPS~203, basado en CRYSTALS-Kyber) para el establecimiento de claves o \texttt{ML-DSA} (FIPS~204) para firmas, se apoyan en problemas sobre retículos algebraicos (como \emph{Module Learning With Errors}), códigos correctores o funciones hash. Sus claves están compuestas por vectores y matrices de polinomios, por lo que una clave privada o pública RSA ni siquiera tiene un formato válido para operar dentro de un cifrado PQC.
+En primer lugar, los algoritmos PQC y RSA son matemática y estructuralmente incompatibles. RSA se basa en la dificultad de factorizar enteros grandes ($N = p \cdot q$) y opera mediante exponenciación modular sobre $\mathbb{Z}_N^*$. En cambio, los estándares PQC definidos por el NIST, como \texttt{ML-KEM} (FIPS~203, basado en CRYSTALS-Kyber) para el establecimiento de claves o \texttt{ML-DSA} (FIPS~204) para firmas digitales, se fundamentan en problemas sobre retículos algebraicos (como \emph{Module Learning With Errors}), códigos correctores o funciones hash. Sus claves están formadas por vectores y matrices de polinomios, por lo que una clave privada o pública RSA ni siquiera tiene una estructura válida para operar dentro de un mecanismo PQC.
 
-En segundo lugar, en PQC el intercambio de claves se implementa mediante mecanismos de encapsulamiento de claves (KEM), donde el receptor necesita su clave privada postcuántica para desencapsular el texto cifrado y obtener la clave simétrica compartida. Tener las claves RSA de esta captura antigua permite descifrar únicamente el paquete protegido con RSA-2048 (que además sería vulnerable a futuro frente a un computador cuántico usando el algoritmo de Shor), pero no sirve para descifrar ni desencapsular mensajes que hayan sido protegidos mediante un mecanismo PQC.
+En segundo lugar, en PQC el establecimiento de claves utiliza mecanismos de encapsulamiento de claves (KEM), donde el receptor necesita su clave privada postcuántica para desencapsular el texto cifrado y obtener el secreto compartido. Por ello, las claves RSA entregadas no pueden desencapsular ni descifrar mensajes protegidos mediante PQC.
+
+Por último, conviene distinguir este escenario de la amenaza cuántica sobre la captura antigua: como el paquete \#1 de esta captura usó \texttt{RSA-2048}, un atacante que guarde el tráfico hoy podría romper esa clave RSA en el futuro con un computador cuántico criptográficamente relevante ejecutando el \textbf{algoritmo de Shor} (escenario \emph{harvest now, decrypt later}) y luego derivar la clave AES. En contraste, el cifrado simétrico \textbf{AES-256} se considera resistente frente a computadores cuánticos, ya que el \textbf{algoritmo de Grover} solo ofrece una aceleración cuadrática que reduce su seguridad efectiva de 256 a 128 bits, un margen que sigue siendo computacionalmente seguro.
 
 \section*{Conclusiones y comentarios}
-En la primera actividad se comprobó cómo restringir \texttt{sshd\_config} dentro de un contenedor Docker obliga a que la conexión SSH negocie únicamente los algoritmos definidos (\texttt{curve25519-sha256}, \texttt{ssh-ed25519}, \texttt{aes256-ctr} y \texttt{hmac-sha2-256}). Al capturar el tráfico con Wireshark quedó claro qué información sigue expuesta en la red (banners de versión, listas de algoritmos en \texttt{KEXINIT}, claves públicas del intercambio y metadatos TCP/IP) y en qué punto exacto (\texttt{New Keys}) comienza la protección real del contenido y las credenciales.
+En la primera actividad se comprobó cómo restringir \texttt{sshd\_config} dentro de un contenedor Docker obliga a que la conexión SSH negocie únicamente los algoritmos definidos (\texttt{curve25519-sha256}, \texttt{ssh-ed25519}, \texttt{aes256-ctr} y \texttt{hmac-sha2-256}). Al capturar el tráfico con Wireshark quedó en evidencia qué información permanece visible en la red (banners de versión, listas de algoritmos en \texttt{KEXINIT}, claves públicas del intercambio y metadatos TCP/IP) y en qué punto exacto (\texttt{New Keys}) comienza la protección efectiva de las credenciales y comandos.
 
-En la segunda actividad se recorrió de extremo a extremo el esquema híbrido de la captura antigua: primero se identificaron los paquetes relevantes en Wireshark, luego se recuperó el PIN \texttt{4827} con RSA-OAEP (SHA-256), se derivó la clave AES-256 con Scrypt respetando la salt y los parámetros exactos ($n = 2^{14}, r = 8, p = 1$) y finalmente se descifraron y autenticaron las 40 transacciones en AES-256-GCM sin errores. El análisis final sobre PQC permite cerrar la idea de por qué la migración desde RSA hacia algoritmos basados en retículos requiere nuevas claves y mecanismos incompatibles con los tradicionales.
+En la segunda actividad se completó el análisis de un esquema criptográfico híbrido sobre una captura real: se identificaron los paquetes relevantes en Wireshark, se recuperó el PIN \texttt{4827} con RSA-OAEP (SHA-256), se derivó la clave AES-256 con Scrypt respetando la salt y los parámetros exactos ($n = 2^{14}, r = 8, p = 1$) y se descifraron verificando la autenticidad de las 40/40 transacciones con AES-256-GCM. El análisis sobre criptografía postcuántica reafirma que las claves RSA no son compatibles con esquemas PQC basados en retículos y explica por qué RSA requiere migración frente al algoritmo de Shor mientras AES-256 mantiene un nivel de seguridad adecuado.
 
 \clearpage
 \section{Bibliografía}
 \begin{itemize}
-    \item \href{https://drive.google.com/drive/folders/1rXMp5y9WeBR36iytc4RBaqXKWf3ea-WU}{Captura y Claves}
+    \item Material oficial del Laboratorio 4 (captura \texttt{transacciones\_cifradas.pcap} y claves RSA pública y privada), curso CIT2113, Universidad Diego Portales: \href{https://drive.google.com/drive/folders/1rXMp5y9WeBR36iytc4RBaqXKWf3ea-WU}{Carpeta de Captura y Claves (Google Drive)}.
     \item Ylonen, T., \& Lonvick, C. (2006). \emph{The Secure Shell (SSH) Transport Layer Protocol}. RFC 4253, IETF.
+    \item Bellare, M., Kohno, T., \& Namprempre, C. (2006). \emph{The Secure Shell (SSH) Transport Layer Encryption Modes} (\texttt{aes256-ctr}). RFC 4344, IETF.
+    \item Bider, D., \& Baushke, M. (2012). \emph{SHA-2 Data Integrity Verification for the Secure Shell (SSH) Transport Layer Protocol} (\texttt{hmac-sha2-256}). RFC 6668, IETF.
+    \item Harris, B., \& Velasquez, L. (2020). \emph{Ed25519 and Ed448 Public Key Algorithms for the Secure Shell (SSH) Protocol}. RFC 8709, IETF.
+    \item Adamantiadis, A., Josefsson, S., \& Baushke, M. (2020). \emph{Secure Shell (SSH) Key Exchange Method Using Curve25519 and Curve448}. RFC 8731, IETF.
+    \item Moriarty, K., Kaliski, B., Jonsson, J., \& Rusch, A. (2016). \emph{PKCS \#1: RSA Cryptography Specifications Version 2.2} (RSA-OAEP). RFC 8017, IETF.
     \item Percival, C., \& Josefsson, S. (2016). \emph{The scrypt Password-Based Key Derivation Function}. RFC 7914, IETF.
     \item Dworkin, M. (2007). \emph{Recommendation for Block Cipher Modes of Operation: Galois/Counter Mode (GCM) and GMAC}. NIST SP 800-38D.
     \item NIST (2024). \emph{Module-Lattice-Based Key-Encapsulation Mechanism Standard (ML-KEM)}. FIPS 203.
+    \item NIST (2024). \emph{Module-Lattice-Based Digital Signature Standard (ML-DSA)}. FIPS 204.
 \end{itemize}
 
-\section*{Anexo: Repositorio de GitHub}
-El código del \texttt{Dockerfile}, el archivo \texttt{sshd\_config}, el script de Python (\path{descifrar_transacciones.py}), el código fuente LaTeX y todas las capturas utilizadas en este informe están disponibles en:
+\section*{Anexo A: Repositorio de GitHub}
+El código del \texttt{Dockerfile}, el archivo \texttt{sshd\_config}, el script de Python (\path{descifrar_transacciones.py}), el código fuente LaTeX, la salida completa de transacciones y todas las capturas utilizadas en este informe están disponibles públicamente en:
 \begin{itemize}
     \item \url{https://github.com/vigneauuu/lab4-criptografia-ssh-aesgcm}
 \end{itemize}
+
+\clearpage
+\section*{Anexo B: Transacciones recuperadas en formato original}
+A continuación se incluyen las 40 transacciones descifradas y autenticadas tal como son recuperadas en su formato original de texto plano por \path{scripts/descifrar_transacciones.py}:
+
+\lstinputlisting[basicstyle=\ttfamily\scriptsize, frame=single, caption={Listado íntegro de las 40 transacciones en formato original sin reformatear.}]{scripts/transacciones_original.txt}
 
 \end{document}
