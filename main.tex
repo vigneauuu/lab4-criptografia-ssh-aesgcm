@@ -125,7 +125,11 @@ Finalmente, responda la siguiente pregunta, justificando su respuesta: ¿Sería 
 \subsubsection{Dockerfile}
 Para levantar el servidor SSH en Docker se usó la imagen base \texttt{debian:bookworm-slim}. En el \texttt{Dockerfile} se instala el paquete \texttt{openssh-server}, se crea la carpeta \texttt{/run/sshd} que necesita el servicio para arrancar y se agrega el usuario \texttt{matias} con una contraseña exclusiva de prueba para iniciar sesión desde el equipo local. También se borran las claves de host que genera OpenSSH por defecto (RSA y ECDSA) y se crea únicamente una clave \texttt{ed25519}, se copia el archivo \texttt{sshd\_config} personalizado, se expone el puerto \texttt{22} y se ejecuta \texttt{sshd -D -e} en primer plano.
 
-Luego se construyó la imagen con \texttt{sudo docker build -t ssh-lab4:latest .} y se levantó el contenedor enlazando el puerto \texttt{2222} únicamente a la interfaz loopback (\texttt{127.0.0.1}) mediante \texttt{sudo docker run -d -{}-name ssh-lab4-srv -p} \texttt{127.0.0.1:2222:22} \texttt{ssh-lab4:latest}. Publicarlo solo en \texttt{127.0.0.1} evita exponer el servidor de prueba y su contraseña temporal a otros equipos de la red local. En la Figura~\ref{fig:dockerfile} se muestra el contenido del \texttt{Dockerfile} y en la Figura~\ref{fig:docker_build_ps} se evidencia la construcción de la imagen y el contenedor corriendo en \texttt{docker ps}.
+Luego se construyó la imagen con \texttt{sudo docker build -t ssh-lab4:latest .} y se levantó el contenedor enlazando el puerto \texttt{2222} únicamente a la interfaz loopback (\texttt{127.0.0.1}) con el siguiente comando:
+\begin{center}
+\texttt{sudo docker run -d -{}-name ssh-lab4-srv -p 127.0.0.1:2222:22 ssh-lab4:latest}
+\end{center}
+Publicarlo solo en \texttt{127.0.0.1} evita exponer el servidor de prueba y su contraseña temporal a otros equipos de la red local. En la Figura~\ref{fig:dockerfile} se muestra el contenido del \texttt{Dockerfile} y en la Figura~\ref{fig:docker_build_ps} se evidencia la construcción de la imagen y el contenedor corriendo en \texttt{docker ps}.
 
 \begin{figure}[H]
     \centering
